@@ -1,6 +1,6 @@
 ---
 name: manage-skills
-description: Manage the user's shared agent-skill library via skills-manager-cli — install, update, remove, deploy or undeploy skills per agent or into a project's own agent directories, manage presets, organize tags, search, and adopt existing skills. Use this whenever the user wants Claude Code, Codex, Cursor, or another agent to gain or lose a skill (globally or in one repo), wants to organize the central library, or asks what is installed or deployed. Prefer this over direct agent-folder installs because Skills Manager preserves source metadata, preset membership, updates, and cross-agent deployment state.
+description: Manage the user's shared agent-skill library via skills-manager-cli — install, update, remove, deploy or undeploy skills per agent or into a project's own agent directories, manage presets, organize tags, search, and adopt existing skills. Use this whenever the user wants Claude Code, Codex, Grok Build (formerly Cursor), or another agent to gain or lose a skill (globally or in one repo), wants to organize the central library, or asks what is installed or deployed. Prefer this over direct agent-folder installs because Skills Manager preserves source metadata, preset membership, updates, and cross-agent deployment state.
 ---
 
 ## Before doing anything
@@ -161,6 +161,10 @@ Each result has `install_ref` (paste straight into `skills install`), `installs`
 
 If any skill fails to update, `update` exits non-zero with the usual error envelope on stderr; the per-skill reports still go to stdout, each failed one with its `error`, and the skills that did update stay updated. Naming a website skill is such a failure; `--all` passes over it instead.
 
+Git updates that finish looking for a skill (including the skills.sh locator fallback) and confirm it is absent now return `update_status: "source_gone"`, `refreshed: false`, and `error: null`. This is a terminal source state, not a successful refresh or an update failure; the local copy and source binding are kept. Previously this case returned a non-null `error` and failed the command. Scripts must read `update_status` rather than infer "up to date" from `refreshed: false`. Every update report now includes `update_status`.
+
+Background checks and automatic updates skip these skills. `skills update --all` reports them with `skipped: true`. Ordinary `skills check` preserves the state; `skills check --force` explicitly retries the revision check, and `skills update <ref>` retries the full lookup and can recover a moved or restored skill. A revision-only check does not itself prove deletion or locator recovery. Network failures, unsafe paths, and unresolved symbolic links remain errors.
+
 `check` is the dry-run partner of `update`. A skill installed from a local folder is compared with that folder, not with any Git remote: `update_available` means the folder changed since it was imported, and `source_missing` means the folder is gone. This check always runs; the cache that spares Git remotes a round-trip within an hour (bypass it with `--force`) does not apply to it. Website skills have nothing to compare against and come back `skipped: true`.
 
 **An update replaces the skill's directory wholesale**, so anything written inside it that the new version does not have would be destroyed. When the CLI detects that, it applies nothing and reports the paths instead:
@@ -288,6 +292,22 @@ decide.
 "$SM" skills tag list           # all distinct tags
 ```
 
+## Note
+
+The user's own one-line note on a skill ("what is this for"). It stays on this
+device: it is not written into `SKILL.md` or the Git backup, and upstream
+updates never touch it. `skills show` includes it as `note`.
+
+```bash
+"$SM" --json skills note <skill>                       # read
+"$SM" --json skills note <skill> "for PDF forms" --dry-run
+"$SM" --json skills note <skill> "for PDF forms"       # set
+"$SM" --json skills note <skill> ""                    # clear
+```
+
+The report is `{skill_id, name, note, changed, dry_run}`. Write a note only
+when the user asks for one; do not overwrite an existing note without saying so.
+
 Useful organization queries:
 
 ```bash
@@ -366,7 +386,7 @@ When sync misbehaves or a command errors in a confusing way:
 "$SM" agents disable claude_code
 ```
 
-`repo status` and `agents list` are read-only and are the first checks for "why isn't this skill showing up in Cursor" questions. `agents disable` is a real mutation: it removes every managed deployment for that agent. `agents enable` makes the agent globally available again and re-syncs the legacy active preset, if one exists; use explicit skill or preset deployment afterward when the requested state is additive.
+`repo status` and `agents list` are read-only and are the first checks for "why isn't this skill showing up in Grok Build" questions. `agents disable` is a real mutation: it removes every managed deployment for that agent. `agents enable` makes the agent globally available again and re-syncs the legacy active preset, if one exists; use explicit skill or preset deployment afterward when the requested state is additive.
 
 Use `agents disable <agent>` when the user wants the whole Agent integration turned off or wants every managed skill removed from it. If they only want one skill or preset removed while keeping the Agent available for future deployments, use `skills undeploy` or `presets undeploy` instead.
 
